@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "cd metacortex-smart-retail-pos/frontend && npm install --include=dev",
+  "buildCommand": "cd metacortex-smart-retail-pos/frontend && npm run build",
+  "outputDirectory": "metacortex-smart-retail-pos/frontend/dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
