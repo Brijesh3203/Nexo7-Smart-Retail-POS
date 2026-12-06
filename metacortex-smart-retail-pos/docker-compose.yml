@@ -1,0 +1,48 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: nexo7-pos-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_change_me
+      POSTGRES_DB: nexo7_pos
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nexo7-pos-api
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres_change_me@postgres:5432/nexo7_pos?schema=public"
+      PORT: 4000
+      NODE_ENV: production
+      CORS_ORIGIN: "http://localhost:8080"
+      JWT_SECRET: "${JWT_SECRET:-change-this-production-secret}"
+      JWT_EXPIRES_IN: "12h"
+      DEMO_ADMIN_RECOVERY_CODE: "NEXO7-ADMIN-2026"
+    ports:
+      - "4000:4000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: nexo7-pos-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:

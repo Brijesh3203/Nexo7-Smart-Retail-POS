@@ -1,0 +1,327 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  CASHIER
+}
+
+enum CustomerType {
+  WALK_IN
+  REGULAR
+  CREDIT
+  WHOLESALE
+}
+
+enum PaymentMethod {
+  CASH
+  CARD_SIMULATED
+  UPI_SIMULATED
+  CUSTOMER_CREDIT
+}
+
+enum TransactionStatus {
+  COMPLETED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  CANCELLED
+}
+
+enum DiscountType {
+  NONE
+  FIXED
+  PERCENT
+}
+
+enum MovementType {
+  STOCK_IN
+  STOCK_OUT
+  SALE
+  REFUND
+  ADJUSTMENT
+  SYNC_CONFLICT
+}
+
+enum ConflictStatus {
+  PENDING_REVIEW
+  RESOLVED_ACCEPT
+  RESOLVED_RESTOCK
+  DISMISSED
+}
+
+model Employee {
+  id               String   @id @default(uuid())
+  employeeCode     String   @unique
+  name             String
+  email            String?  @unique
+  phone            String?
+  role             Role     @default(CASHIER)
+  pinHash          String
+  recoveryCodeHash String?
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  transactions       Transaction[]       @relation("CashierTransactions")
+  refundsProcessed   Transaction[]       @relation("RefundedByEmployee")
+  inventoryMovements InventoryMovement[]
+  customerPayments   CustomerPayment[]
+  supplierPurchases  SupplierPurchase[]
+  supplierPayments   SupplierPayment[]
+  resolvedConflicts  SyncConflict[]
+  auditLogs          AuditLog[]
+}
+
+model StoreSettings {
+  id                 Int      @id @default(1)
+  storeName          String   @default("NEXO7 SMART RETAIL STORE")
+  brandName          String   @default("Nexo7 Smart Retail POS")
+  address            String   @default("Shop 14, Vilakazi Business Hub, Orlando West, Soweto, 1804")
+  phone              String   @default("+27 11 555 0194")
+  email              String   @default("sales@nexo7retail.co.za")
+  currencyCode       String   @default("ZAR")
+  currencySymbol     String   @default("R")
+  defaultTaxRate     Decimal  @default(15.00) @db.Decimal(5, 2)
+  taxInclusive       Boolean  @default(false)
+  receiptHeader      String   @default("VAT Reg: 4120294812 | Soweto Flagship Branch")
+  receiptFooter      String   @default("Thank you for shopping!")
+  allowNegativeStock Boolean  @default(false)
+  language           String   @default("en")
+  updatedAt          DateTime @updatedAt
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  description String?
+  color       String    @default("#2563EB")
+  createdAt   DateTime  @default(now())
+  products    Product[]
+}
+
+model Product {
+  id            String   @id @default(uuid())
+  name          String
+  sku           String   @unique
+  barcode       String?  @unique
+  categoryId    String
+  category      Category @relation(fields: [categoryId], references: [id])
+  purchasePrice Decimal  @db.Decimal(12, 2)
+  sellingPrice  Decimal  @db.Decimal(12, 2)
+  taxPercent    Decimal  @default(15.00) @db.Decimal(5, 2)
+  currentStock  Int      @default(0)
+  minStock      Int      @default(5)
+  unit          String   @default("pcs")
+  imageUrl      String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  transactionItems      TransactionItem[]
+  inventoryMovements    InventoryMovement[]
+  supplierPurchaseItems SupplierPurchaseItem[]
+  syncConflicts         SyncConflict[]
+
+  @@index([categoryId])
+  @@index([name])
+}
+
+model Customer {
+  id                 String       @id @default(uuid())
+  name               String
+  phone              String       @unique
+  email              String?
+  address            String?
+  customerType       CustomerType @default(REGULAR)
+  creditLimit        Decimal      @default(0.00) @db.Decimal(12, 2)
+  outstandingBalance Decimal      @default(0.00) @db.Decimal(12, 2)
+  totalPurchases     Decimal      @default(0.00) @db.Decimal(12, 2)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  transactions Transaction[]
+  payments     CustomerPayment[]
+}
+
+model CustomerPayment {
+  id            String        @id @default(uuid())
+  customerId    String
+  customer      Customer      @relation(fields: [customerId], references: [id])
+  amount        Decimal       @db.Decimal(12, 2)
+  paymentMethod PaymentMethod @default(CASH)
+  reference     String?
+  recordedById  String
+  recordedBy    Employee      @relation(fields: [recordedById], references: [id])
+  createdAt     DateTime      @default(now())
+
+  @@index([customerId])
+}
+
+model Supplier {
+  id                 String   @id @default(uuid())
+  name               String
+  contactPerson      String
+  phone              String
+  email              String?
+  address            String?
+  outstandingBalance Decimal  @default(0.00) @db.Decimal(12, 2)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  purchases SupplierPurchase[]
+  payments  SupplierPayment[]
+}
+
+model SupplierPurchase {
+  id              String                 @id @default(uuid())
+  referenceNumber String                 @unique
+  supplierId      String
+  supplier        Supplier               @relation(fields: [supplierId], references: [id])
+  recordedById    String
+  recordedBy      Employee               @relation(fields: [recordedById], references: [id])
+  totalAmount     Decimal                @db.Decimal(12, 2)
+  amountPaid      Decimal                @default(0.00) @db.Decimal(12, 2)
+  notes           String?
+  purchaseDate    DateTime               @default(now())
+  createdAt       DateTime               @default(now())
+  items           SupplierPurchaseItem[]
+
+  @@index([supplierId])
+}
+
+model SupplierPurchaseItem {
+  id         String           @id @default(uuid())
+  purchaseId String
+  purchase   SupplierPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product          @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitCost   Decimal          @db.Decimal(12, 2)
+  lineTotal  Decimal          @db.Decimal(12, 2)
+}
+
+model SupplierPayment {
+  id            String   @id @default(uuid())
+  supplierId    String
+  supplier      Supplier @relation(fields: [supplierId], references: [id])
+  amount        Decimal  @db.Decimal(12, 2)
+  paymentMethod String   @default("CASH")
+  reference     String?
+  recordedById  String
+  recordedBy    Employee @relation(fields: [recordedById], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([supplierId])
+}
+
+model Transaction {
+  id                 String            @id @default(uuid())
+  receiptNumber      String            @unique
+  idempotencyKey     String?           @unique
+  localTransactionId String?
+  cashierId          String
+  cashier            Employee          @relation("CashierTransactions", fields: [cashierId], references: [id])
+  customerId         String?
+  customer           Customer?         @relation(fields: [customerId], references: [id])
+  subtotal           Decimal           @db.Decimal(12, 2)
+  discountAmount     Decimal           @default(0.00) @db.Decimal(12, 2)
+  cartDiscountType   DiscountType      @default(NONE)
+  cartDiscountValue  Decimal           @default(0.00) @db.Decimal(12, 2)
+  taxAmount          Decimal           @db.Decimal(12, 2)
+  totalAmount        Decimal           @db.Decimal(12, 2)
+  estimatedCost      Decimal           @default(0.00) @db.Decimal(12, 2)
+  paymentMethod      PaymentMethod
+  amountReceived     Decimal           @db.Decimal(12, 2)
+  changeGiven        Decimal           @default(0.00) @db.Decimal(12, 2)
+  status             TransactionStatus @default(COMPLETED)
+  isOfflineSynced    Boolean           @default(false)
+  hasStockConflict   Boolean           @default(false)
+  notes              String?
+  refundedById       String?
+  refundedBy         Employee?         @relation("RefundedByEmployee", fields: [refundedById], references: [id])
+  refundReason       String?
+  refundedAt         DateTime?
+  createdAt          DateTime          @default(now())
+
+  items         TransactionItem[]
+  syncConflicts SyncConflict[]
+
+  @@index([cashierId])
+  @@index([customerId])
+  @@index([createdAt])
+}
+
+model TransactionItem {
+  id             String      @id @default(uuid())
+  transactionId  String
+  transaction    Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product     @relation(fields: [productId], references: [id])
+  productName    String
+  sku            String
+  quantity       Int
+  unitPrice      Decimal     @db.Decimal(12, 2)
+  costPrice      Decimal     @db.Decimal(12, 2)
+  discountAmount Decimal     @default(0.00) @db.Decimal(12, 2)
+  taxPercent     Decimal     @db.Decimal(5, 2)
+  taxAmount      Decimal     @db.Decimal(12, 2)
+  lineTotal      Decimal     @db.Decimal(12, 2)
+}
+
+model InventoryMovement {
+  id             String       @id @default(uuid())
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id])
+  employeeId     String?
+  employee       Employee?    @relation(fields: [employeeId], references: [id])
+  type           MovementType
+  quantityChange Int
+  previousStock  Int
+  newStock       Int
+  referenceId    String?
+  reason         String?
+  createdAt      DateTime     @default(now())
+
+  @@index([productId])
+  @@index([createdAt])
+}
+
+model SyncConflict {
+  id                   String         @id @default(uuid())
+  transactionId        String?
+  transaction          Transaction?   @relation(fields: [transactionId], references: [id])
+  localTransactionId   String
+  productId            String
+  product              Product        @relation(fields: [productId], references: [id])
+  requestedQty         Int
+  availableStockAtSync Int
+  resultingStock       Int
+  status               ConflictStatus @default(PENDING_REVIEW)
+  resolutionNotes      String?
+  resolvedById         String?
+  resolvedBy           Employee?      @relation(fields: [resolvedById], references: [id])
+  resolvedAt           DateTime?
+  createdAt            DateTime       @default(now())
+
+  @@index([status])
+}
+
+model AuditLog {
+  id         String    @id @default(uuid())
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id])
+  action     String
+  entity     String
+  entityId   String?
+  details    String?
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
+}

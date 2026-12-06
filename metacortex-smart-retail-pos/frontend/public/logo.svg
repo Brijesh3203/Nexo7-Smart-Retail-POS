@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0F172A"/>
+  <rect x="4" y="4" width="56" height="56" rx="11" stroke="#1E293B" stroke-width="1.5"/>
+  <!-- Stylized N -->
+  <path d="M14 45V19H20.5L31 35.5V19H36.5V45H30L19.5 28.5V45H14Z" fill="#FFFFFF"/>
+  <!-- Stylized 7 in brand blue -->
+  <path d="M38 19H52V24.2L43.5 45H37.2L45.4 24.5H38V19Z" fill="#3B82F6"/>
+  <!-- POS live status accent dot -->
+  <circle cx="50" cy="43" r="3.5" fill="#22C55E"/>
+</svg>
